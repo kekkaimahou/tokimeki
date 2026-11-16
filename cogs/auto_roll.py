@@ -6,8 +6,10 @@ Selfbot - Auto Roll & Auto Click Roll Buttons
 =============================
 
 Commands:
-start_roll <roulette>
-stop_roll
+start_roll [roulette] [#channel]
+stop_roll [#channel]
+stop_all_roll
+list_roll
 Example:
 start_roll $wa - starts rolling $wa with text commands
 start_roll /wa - starts rolling /wa with slash commands
@@ -20,53 +22,52 @@ from discord.ext import commands
 import asyncio
 import time
 import random
+import typing
+from collections.abc import Callable
 import re
-import logging
 
-logger = logging.getLogger(__name__)
+ROLL_TYPES = ("wa", "wg", "wx", "ha", "hg", "hx", "ma", "mg", "mx")
 
-class AutoRoll(commands.Cog):
-    def __init__(self, bot):
+class RouletteConverter(commands.Converter):
+    async def convert(self, ctx, argument):
+        if len(argument) != 3: raise commands.BadArgument()
+        
+        match argument[0]:
+            case "$":
+                slash = False
+            case "/":
+                slash = True
+        
+        if argument[1:] not in ROLL_TYPES: raise commands.BadArgument()
+        return slash, argument[1:]
+
+# the Roll instance
+class RollSession:
+    def __init__(
+        self, 
+        bot, 
+        /, 
+        channel, 
+        command="$wa",
+        persistent=False,
+        start=False
+    ):
         self.is_roll: bool = False
-        self.roll_channel: discord.Message.channel | None = None
+        self.roll_channel: discord.abc.Messageable = channel
         self.next_roll: float = time.monotonic()
         self.roll_task: asyncio.Task | None = None
-        self.roulette: str | discord.Interaction | None = None
         self.bot = bot
-
-    @commands.command()
-    async def start_roll(self, ctx: commands.Context, roulette: str = "") -> None:
-        if roulette:
-            current_roulette = roulette
-        else:
-            current_roulette = self.bot.config.auto_roll.default_roulette
-        await self._update_roulette(current_roulette, ctx.channel)
+        self.persistent: bool = persistent
+        self.command: str | discord.Interaction | None = command
+        self.using_text_cmds: bool = isinstance(command, str)
         
-        self._start_roll(ctx.channel)
+        if start:
+            self._start_roll()
 
-    @commands.command()
-    async def stop_roll(self, ctx: commands.Context) -> None:
-        self._stop_roll()
-
-    async def _update_roulette(self, roulette: str, channel: discord.TextChannel):
-        match roulette[0]:
-            case "$":
-                self.roulette = roulette
-            case "/":
-                try:
-                    if not self.bot.slash_commands:
-                        await self.bot.update_cmds(channel)
-                    self.roulette = [cmd for cmd in self.bot.slash_commands if cmd.name == roulette.replace("/", "")][0]
-                except IndexError:
-                    self.roulette = "$wa"
-            case _:
-                self.roulette = "$" + roulette
-
-    def _start_roll(self, channel: discord.TextChannel) -> None:
+    def _start_roll(self) -> None:
         if self.roll_task or self.is_roll:
             self._stop_roll()
         self.is_roll = True
-        self.roll_channel = channel
         self.roll_task = asyncio.create_task(self._auto_roll_loop())
     
     def _stop_roll(self) -> None:
@@ -84,40 +85,37 @@ class AutoRoll(commands.Cog):
             now = time.monotonic()
             if now >= self.next_roll and self.roll_channel:
                 try:
-                    if isinstance(self.roulette, str): # text commands
-                        await self.roll_channel.send(f"{self.roulette}")
+                    await self._send_command()
+                    if self.using_text_cmds:
                         self.next_roll = now + random.uniform(self.bot.config.auto_roll.delay_min, self.bot.config.auto_roll.delay_max)
-                    elif isinstance(self.roulette, discord.SlashCommand): # slash commands
-                        await self.roulette(self.roll_channel)
-                        self.next_roll = now + random.uniform(self.bot.config.auto_roll.delay_min_slash, self.bot.config.auto_roll.delay_max_slash)
                     else:
-                        return
-                except asyncio.exceptions.CancelledError as exc: # I think removing this part might make it less prone to crashes but also more annoying to shut down the bot
-                    raise exc
+                        self.next_roll = now + random.uniform(self.bot.config.auto_roll.delay_min_slash, self.bot.config.auto_roll.delay_max_slash)
+                except asyncio.exceptions.CancelledError as exc:
+                    raise
                 except Exception as exc:
                     pass
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(1)
 
-    @commands.Cog.listener()
+    async def _send_command(self):
+        if isinstance(self.command, str):
+            await self.roll_channel.send(self.command)
+        elif isinstance(self.command, Callable):
+            await self.command(self.roll_channel)
+        else:
+            return
+   
+    def destroy(self):
+        self._stop_roll()
+
     async def on_ready(self):
         if (
-            self.bot.config.auto_roll.auto_start.enabled
-            and self.bot.config.auto_roll.auto_start.channel_id
-            and (not self.roll_task or not self.roll_task.done())
-        ):
-            channel = self.bot.get_channel(self.bot.config.auto_roll.auto_start.channel_id)
-            await self._update_roulette(self.bot.config.auto_roll.default_roulette, channel)
-            self._start_roll(channel)
-        elif (
-            self.bot.config.auto_roll.persistent
+            self.persistent
             and self.is_roll
-            and self.roll_channel
             and self.roll_task.done()
         ):
-            self._start_roll(self.roll_channel)
+            self._start_roll()
 
-    @commands.Cog.listener()
-    async def on_message(self, message: discord.Message) -> None:
+    async def on_message(self, message: discord.Message):
         if (not self.is_roll) or (self.roll_channel.id != message.channel.id) or (self.bot.config.mudae_id != message.author.id): return
         click_queue = self._check_message_components(message, self.bot.config.auto_roll.auto_click_buttons)
         if click_queue:
@@ -127,6 +125,94 @@ class AutoRoll(commands.Cog):
                 except Exception as e:
                     logger.debug(f"Button click {button.emoji.name} failed, ignoring exception.")
                 await asyncio.sleep(2)
+
+# manager for Roll instances
+class AutoRoll(commands.Cog):
+    def __init__(self, bot):
+       self.bot = bot
+       self.roll_sessions: dict[int, RollSession] = {}
+       self.initialized_instances: bool = False
+
+    @commands.Cog.listener()
+    async def on_ready(self):
+        if not self.initialized_instances: # initialize RollSession instance from config only once
+            if (
+                self.bot.config.auto_roll.auto_start.enabled
+                and self.bot.config.auto_roll.auto_start.channel_id
+                and (not self.roll_task or not self.roll_task.done())
+            ):
+                channel_id = self.bot.config.auto_roll.auto_start.channel_id
+                self.roll_sessions[channel_id] = RollSession(
+                    self.bot,
+                    channel=self.bot.get_channel(channel),
+                    persistent=True
+                )
+            self.initialized_instances = True
+        # delegate event to Roll instances
+        async with asyncio.TaskGroup() as tg:
+            for session in self.roll_sessions.values():
+                tg.create_task(session.on_ready())
+
+    @commands.Cog.listener()
+    async def on_message(self, message: discord.Message):
+        # delegate event to Roll instance with same id as its channel
+        if message.channel.id not in self.roll_sessions.keys(): return
+        await self.roll_sessions[message.channel.id].on_message(message)
+
+    @commands.command()
+    async def start_roll(
+        self,
+        ctx: commands.Context,
+        use_slash: typing.Optional[typing.Literal["slash"]] = False,
+        roulette: typing.Optional[RouletteConverter] = (False, "wa"),
+        channel: typing.Optional[typing.Union[discord.TextChannel, discord.Thread]] = None,
+    ):
+        target: discord.abc.Messageable = channel if channel is not None else ctx.channel
+        if not roulette[0]:
+            self.roll_sessions[target.id] = RollSession(
+                self.bot,
+                channel=target,
+                start=True,
+                command="$" + roulette[1]
+            )
+        else:
+            if not self.bot.mudae_commands: await self.bot.update_cmds(ctx.channel)
+            self.roll_sessions[target.id] = RollSession(
+                self.bot,
+                channel=target,
+                start=True,
+                command=self.bot.find_cmd(self.bot.mudae_commands, roulette[1]),
+            )
+        await ctx.message.add_reaction("✅")
+
+    @commands.command()
+    async def stop_roll(self, ctx: commands.Context, channel: typing.Union[discord.TextChannel, discord.Thread] = None):
+        target: discord.abc.Messageable = channel if channel is not None else ctx.channel
+
+        try:
+            self.roll_sessions[target.id].destroy()
+            del self.roll_sessions[target.id]
+        except:
+            await ctx.reply("Channel does not have an active Roll session.")
+            return
+
+        await ctx.message.add_reaction("✅")
+    
+    @commands.command()
+    async def stop_all_roll(self, ctx):
+        for session in self.roll_sessions.keys():
+            self.roll_sessions[session].destroy()
+            del self.roll_sessions[session]
+        
+        await ctx.message.add_reaction("✅")
+    
+    @commands.command()
+    async def list_roll(self, ctx: commands.Context):
+        output = [
+            f"<#{session.roll_channel.id}> | ID: {session.roll_channel.id} | {'/' if not session.using_text_cmds else ''}{session.command}"
+            for session in self.roll_sessions.values()
+        ]
+        await ctx.reply("\n".join(output))
 
 async def setup(bot):
     await bot.add_cog(AutoRoll(bot))
