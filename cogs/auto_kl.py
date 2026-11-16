@@ -233,7 +233,7 @@ class AutoKL(commands.Cog):
     
     @commands.command()
     async def stop_all_kl(self, ctx):
-        for session in self.kl_sessions.keys():
+        for session in tuple(self.kl_sessions.keys()):
             self.kl_sessions[session].destroy()
             del self.kl_sessions[session]
         

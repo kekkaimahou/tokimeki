@@ -200,7 +200,7 @@ class AutoRoll(commands.Cog):
     
     @commands.command()
     async def stop_all_roll(self, ctx):
-        for session in self.roll_sessions.keys():
+        for session in tuple(self.roll_sessions.keys()):
             self.roll_sessions[session].destroy()
             del self.roll_sessions[session]
         
