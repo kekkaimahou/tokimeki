@@ -200,6 +200,10 @@ class AutoKL(commands.Cog):
         channel: typing.Optional[typing.Union[discord.TextChannel, discord.Thread]] = None,
     ):
         target: discord.abc.Messageable = channel if channel is not None else ctx.channel
+        if target.id in self.kl_sessions:
+            await ctx.reply("Channel instance is already running. Stop it first before starting again.")
+            return
+
         if not use_slash:
             self.kl_sessions[target.id] = KLSession(
                 self.bot,

@@ -188,6 +188,9 @@ class AutoRoll(commands.Cog):
     @commands.command()
     async def stop_roll(self, ctx: commands.Context, channel: typing.Union[discord.TextChannel, discord.Thread] = None):
         target: discord.abc.Messageable = channel if channel is not None else ctx.channel
+        if target.id in self.roll_sessions:
+            await ctx.reply("Channel instance is already running. Stop it first before starting again.")
+            return
 
         try:
             self.roll_sessions[target.id].destroy()
