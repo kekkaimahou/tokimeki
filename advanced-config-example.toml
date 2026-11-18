@@ -1,0 +1,77 @@
+# Configuration file
+# This configuration is an example of what you can do
+# with latest versions of this script. It will be updated
+# as new features get added as opposed to config.toml,
+# that may only be updated with default configuration
+# changes.
+
+# If this is missing, default configs (the ones you see here) will be used.
+# Same case for if a key or table is missing.
+
+# discord token (reads from command line arguments or environment variable TOKEN if unavailable)
+token = "" 
+
+# mudae bot id (this usually will not need any changes)
+mudae_id = 432610292342587392
+
+# app commands channel id (to automatically fetch slash commands)
+# not needed for slash command use, it just makes it faster the first time
+app_commands_channel_id = 0
+
+[auto_roll]
+# cogs/auto_roll.py
+
+# persistence no longer has an effect, but will still be accepted silently.
+
+# what default roulette to use
+# slash commands will be considered for this option
+default_roulette="$wa"
+
+# delay (in seconds) used for text commands
+delay.min = 2.0
+delay.max = 3.0
+
+# delay (in seconds) used for slash commands
+delay_slash.min = 3.0
+delay_slash.max = 4.2
+
+# buttons to auto-click using regex
+auto_click_buttons = '(?:kakera(?:P)|sp.)2?'
+
+[[auto_roll.auto_start]] # now you can define multiple!
+enabled = true # will this auto-start configuration be used?
+channel_id = 123456789 # channel id of the target channel
+roulette = "/wa" # $wa for text commands, /wa for slash
+
+[[auto_roll.auto_start]]
+enabled = true
+channel_id = 987654321
+roulette = "$wg"
+
+[auto_kl]
+# cogs/auto_kl.py
+
+# persistence no longer has an effect, but will still be accepted silently.
+
+# keywords used for kl auto-detection
+kl_confirm = ["spend", "gastar"]
+many_pins = ["too many badges", "muchas insignias"]
+no_kakera = ["you need", "not enough kakera", "no tienes suficiente kakera", "te faltan"]
+givescrap_confirm = ["are you sure you want to give", "realmente quieres dar"]
+
+# delay (in seconds) between each usage of the command
+delay.min = 20.0
+delay.max = 22.0
+
+delay_slash.min = 20.0
+delay_slash.max = 22.0
+
+[[auto_kl.auto_start]]
+enabled = true # will this auto-start configuration be used?
+channel_id = 123123123 # channel id of the target channel
+slash_commands = false # use slash commands?
+
+[[auto_kl.auto_start]] # now you can define multiple!
+enabled = true
+channel_id = 444444444
+slash_commands = false 
