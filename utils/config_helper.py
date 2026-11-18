@@ -67,12 +67,5 @@ def setup_config(config_file: Path) -> AppConfig:
         config_data = tomllib.load(f)
     user_config = OmegaConf.create(config_data)
     config: AppConfig = OmegaConf.merge(default_config, user_config) # user config < default config
-    # if not isinstance(user_config.auto_kl.auto_start, list): 
-    #     user_config.auto_kl.auto_start = [user_config.auto_kl.auto_start]
-    # else:
-    #     user_config.auto_kl.auto_start = [
-    #         OmegaConf.merge(, )
-    #         for kl_auto_start in user_config.auto_kl.auto_start
-    #     ]
     return config
     
