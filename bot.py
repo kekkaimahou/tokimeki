@@ -1,41 +1,14 @@
-'''
-=============================
-
-Selfbot - MAIN
-
-=============================
-'''
 import discord
 from discord.ext import commands
 import asyncio
-import os
-import tomllib
 import logging
-import argparse
-from pathlib import Path
-from utils.config_helper import setup_config, AppConfig
+from utils.config_helper import AppConfig
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
 
-parser = argparse.ArgumentParser(description="Run the discord bot.")
-
-parser.add_argument("--token", type=str, help="Discord user token")
-parser.add_argument("--config", type=Path, help="Config file path")
-
-args = parser.parse_args()
-
-current_dir = Path(__file__).parent
-cogs = ["cogs." + x.stem for x in current_dir.glob("cogs/*.py") if x.is_file() and not x.stem.startswith("_")]
-
-config_file = args.config or current_dir / "config.toml"
-
-config = setup_config(config_file)
-
-discord.utils.setup_logging()
-
 class MyBot(commands.Bot):
-    def __init__(self):
+    def __init__(self, config, cog_list):
         super().__init__(
             command_prefix=commands.when_mentioned,
             help_command=None, # personally I don't use the help command but you can comment this out if you want
@@ -47,6 +20,7 @@ class MyBot(commands.Bot):
         self.slash_commands: list[discord.SlashCommand] = []
         self.mudae_commands: list[discord.SlashCommand] = []
         self.config: AppConfig = config
+        self.cog_list: list[str] = cog_list
     
     async def on_command(self, ctx):
         logger.debug(f"{ctx.author.name} used ({ctx.command.name}")
@@ -66,7 +40,7 @@ class MyBot(commands.Bot):
                 return command
                 
     async def setup_hook(self):
-        for cog in cogs:
+        for cog in self.cog_list:
             await self.load_extension(cog)
             logger.debug(f"Loaded cog: {cog}")
         self.add_check(self.global_check) # probably redundant due to self_bot=True
@@ -80,16 +54,3 @@ class MyBot(commands.Bot):
         if self.config.app_commands_channel_id:
             app_commands_channel = self.get_channel(self.app_commands_channel_id)
             self.update_cmds(app_commands_channel)
-
-
-async def main():
-    async with MyBot() as bot:
-        await bot.start(token)
-
-if __name__ == "__main__":
-    token = args.token or os.getenv("TOKEN") or config.token # Arguments > Environment variable > Config
-    if not token:
-        raise ValueError(
-            "Token not found. Set the token through the config file, TOKEN environment variable or command line arguments."
-        )
-    asyncio.run(main())
