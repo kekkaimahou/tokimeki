@@ -8,7 +8,7 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
 
 class MyBot(commands.Bot):
-    def __init__(self, config, cog_list):
+    def __init__(self, config: AppConfig, cog_list: list[str]):
         super().__init__(
             command_prefix=commands.when_mentioned,
             help_command=None, # personally I don't use the help command but you can comment this out if you want
@@ -22,7 +22,7 @@ class MyBot(commands.Bot):
         self.config: AppConfig = config
         self.cog_list: list[str] = cog_list
     
-    async def on_command(self, ctx):
+    async def on_command(self, ctx: commands.Context):
         logger.debug(f"{ctx.author.name} used ({ctx.command.name}")
     
     async def update_cmds(self, channel: discord.TextChannel):
@@ -45,7 +45,7 @@ class MyBot(commands.Bot):
             logger.debug(f"Loaded cog: {cog}")
         self.add_check(self.global_check) # probably redundant due to self_bot=True
     
-    async def global_check(self, ctx):
+    async def global_check(self, ctx: commands.Context):
         return ctx.author.id == ctx.bot.user.id
     
     async def on_ready(self):

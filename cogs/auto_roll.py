@@ -26,10 +26,13 @@ import typing
 from collections.abc import Callable
 import re
 
+if typing.TYPE_CHECKING:
+    from bot import MyBot
+
 ROLL_TYPES = ("wa", "wg", "wx", "ha", "hg", "hx", "ma", "mg", "mx")
 
 class RouletteConverter(commands.Converter):
-    async def convert(self, ctx, argument):
+    async def convert(self, ctx: commands.Context, argument: str):
         if len(argument) != 3: raise commands.BadArgument()
         
         match argument[0]:
@@ -45,9 +48,9 @@ class RouletteConverter(commands.Converter):
 class RollSession:
     def __init__(
         self, 
-        bot, 
+        bot: MyBot, 
         /, 
-        channel, 
+        channel: discord.abc.Messageable, 
         command="$wa",
         persistent=False,
         start=False
@@ -56,7 +59,7 @@ class RollSession:
         self.roll_channel: discord.abc.Messageable = channel
         self.next_roll: float = time.monotonic()
         self.roll_task: asyncio.Task | None = None
-        self.bot = bot
+        self.bot: MyBot = bot
         self.persistent: bool = persistent
         self.command: str | discord.Interaction | None = command
         self.using_text_cmds: bool = isinstance(command, str)
@@ -128,8 +131,8 @@ class RollSession:
 
 # manager for Roll instances
 class AutoRoll(commands.Cog):
-    def __init__(self, bot):
-       self.bot = bot
+    def __init__(self, bot: MyBot):
+       self.bot: MyBot = bot
        self.roll_sessions: dict[int, RollSession] = {}
        self.initialized_instances: bool = False
 
@@ -202,7 +205,7 @@ class AutoRoll(commands.Cog):
         await ctx.message.add_reaction("✅")
     
     @commands.command()
-    async def stop_all_roll(self, ctx):
+    async def stop_all_roll(self, ctx: commands.Context):
         for session in tuple(self.roll_sessions.keys()):
             self.roll_sessions[session].destroy()
             del self.roll_sessions[session]

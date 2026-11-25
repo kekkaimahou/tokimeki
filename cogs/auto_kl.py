@@ -22,6 +22,9 @@ import typing
 from enum import Enum
 from collections.abc import Callable
 
+if typing.TYPE_CHECKING:
+    from bot import MyBot
+
 class CommandType(Enum):
     KL = "KL"
     ARLP = "ARLP"
@@ -32,9 +35,9 @@ class CommandType(Enum):
 class KLSession:
     def __init__(
         self, 
-        bot, 
+        bot: MyBot, 
         /, 
-        channel, 
+        channel: discord.abc.Messageable, 
         command="$kl 12000",
         arlp="$arlp",
         givescrap="$givescrap",
@@ -45,7 +48,7 @@ class KLSession:
         self.kl_channel: discord.abc.Messageable = channel
         self.next_kl: float = time.monotonic()
         self.kl_task: asyncio.Task | None = None
-        self.bot = bot
+        self.bot: MyBot = bot
         self.persistent: bool = persistent
         self.command: str | discord.Interaction | None = command
         self.arlp: str | discord.Interaction | None = arlp
@@ -155,8 +158,8 @@ class KLSession:
 
 # manager for KL instances
 class AutoKL(commands.Cog):
-    def __init__(self, bot):
-       self.bot = bot
+    def __init__(self, bot: MyBot):
+       self.bot: MyBot = bot
        self.kl_sessions: dict[int, KLSession] = {}
        self.initialized_instances: bool = False
 
@@ -236,7 +239,7 @@ class AutoKL(commands.Cog):
         await ctx.message.add_reaction("✅")
     
     @commands.command()
-    async def stop_all_kl(self, ctx):
+    async def stop_all_kl(self, ctx: commands.Context):
         for session in tuple(self.kl_sessions.keys()):
             self.kl_sessions[session].destroy()
             del self.kl_sessions[session]
