@@ -31,9 +31,8 @@ if typing.TYPE_CHECKING:
 
 ROLL_TYPES = ("wa", "wg", "wx", "ha", "hg", "hx", "ma", "mg", "mx")
 
-class RouletteConverter(commands.Converter):
-    async def convert(self, ctx: commands.Context, argument: str):
-        if len(argument) != 3: raise commands.BadArgument()
+async def convert_roulette(self, argument: str) -> tuple[bool, str]:
+        if len(argument) != 3: raise TypeError()
         
         match argument[0]:
             case "$":
@@ -41,8 +40,15 @@ class RouletteConverter(commands.Converter):
             case "/":
                 slash = True
         
-        if argument[1:] not in ROLL_TYPES: raise commands.BadArgument()
+        if argument[1:] not in ROLL_TYPES: raise TypeError()
         return slash, argument[1:]
+
+class RouletteConverter(commands.Converter):
+    async def convert(self, ctx: commands.Context, argument: str):
+        try:
+            return convert_roulette(argument)
+        except TypeError:
+            raise commands.BadArgument()
 
 # the Roll instance
 class RollSession:
@@ -90,9 +96,9 @@ class RollSession:
                 try:
                     await self._send_command()
                     if self.using_text_cmds:
-                        self.next_roll = now + random.uniform(self.bot.config.auto_roll.delay_min, self.bot.config.auto_roll.delay_max)
+                        self.next_roll = now + random.uniform(self.bot.config.auto_roll.delay.min, self.bot.config.auto_roll.delay.max)
                     else:
-                        self.next_roll = now + random.uniform(self.bot.config.auto_roll.delay_min_slash, self.bot.config.auto_roll.delay_max_slash)
+                        self.next_roll = now + random.uniform(self.bot.config.auto_roll.delay_slash.min, self.bot.config.auto_roll.delay_slash.max)
                 except asyncio.exceptions.CancelledError as exc:
                     raise
                 except Exception as exc:
@@ -139,17 +145,28 @@ class AutoRoll(commands.Cog):
     @commands.Cog.listener()
     async def on_ready(self):
         if not self.initialized_instances: # initialize RollSession instance from config only once
-            if (
-                self.bot.config.auto_roll.auto_start.enabled
-                and self.bot.config.auto_roll.auto_start.channel_id
-                and (not self.roll_task or not self.roll_task.done())
-            ):
-                channel_id = self.bot.config.auto_roll.auto_start.channel_id
-                self.roll_sessions[channel_id] = RollSession(
-                    self.bot,
-                    channel=self.bot.get_channel(channel),
-                    persistent=True
-                )
+            for auto_start_config in self.bot.config.auto_roll.auto_start:
+                if (
+                    auto_start_config.enabled
+                    and auto_start_config.channel_id
+                ):
+                    converted_roulette = convert_roulette(auto_start_config.roulette)
+                    channel = self.bot.get_channel(auto_start_config.channel_id)
+                    if not converted_roulette[0]: 
+                        self.roll_sessions[channel_id] = RollSession(
+                            self.bot,
+                            channel=channel,
+                            command="$" + converted_roulette[1],
+                            persistent=True
+                        )
+                    else:
+                        if not self.bot.mudae_commands: await self.bot.update_cmds(channel)
+                        self.roll_sessions[channel_id] = RollSession(
+                        self.bot,
+                            channel=channel,
+                            command=self.bot.find_cmd(self.bot.mudae_commands, converted_roulette[1]),
+                            persistent=True
+                        )
             self.initialized_instances = True
         # delegate event to Roll instances
         async with asyncio.TaskGroup() as tg:
