@@ -4,7 +4,7 @@ from omegaconf import OmegaConf
 from dataclasses import dataclass, field
 
 @dataclass
-class MinMaxFloat:
+class FloatRange:
     min: float = 10.0
     max: float = 100.0
 
@@ -23,8 +23,8 @@ class RollAutoStartConfig:
 @dataclass
 class AutoRollConfig:
     default_roulette: str = "$wa"
-    delay: MinMaxFloat = field(default_factory=lambda: MinMaxFloat(min=2.0, max=3.0))
-    delay_slash: MinMaxFloat = field(default_factory=lambda: MinMaxFloat(min=3.0, max=4.2))
+    delay: FloatRange = field(default_factory=lambda: FloatRange(min=2.0, max=3.0))
+    delay_slash: FloatRange = field(default_factory=lambda: FloatRange(min=3.0, max=4.2))
     auto_click_buttons: str = "(?:kakera(?:P)|sp.)2?"
     auto_start: list[RollAutoStartConfig] = field(default_factory=list)
 
@@ -48,8 +48,8 @@ class AutoKLConfig:
         "are you sure you want to give",
         "realmente quieres dar"
     ])
-    delay: MinMaxFloat = field(default_factory=lambda: MinMaxFloat(min=2.0, max=3.0))
-    delay_slash: MinMaxFloat = field(default_factory=lambda: MinMaxFloat(min=3.0, max=4.2))
+    delay: FloatRange = field(default_factory=lambda: FloatRange(min=2.0, max=3.0))
+    delay_slash: FloatRange = field(default_factory=lambda: FloatRange(min=3.0, max=4.2))
     auto_start: list[KLAutoStartConfig] = field(default_factory=list)
 
 @dataclass
