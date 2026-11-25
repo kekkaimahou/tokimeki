@@ -70,13 +70,23 @@ class KLSession:
             self.kl_task.cancel()
             self.kl_task = None
     
+    def _set_kl_cooldown(self, delay: float = None):
+        now = time.monotonic()
+        if delay is None:
+            if using_text_cmds:
+                self.next_kl = now + random.uniform(self.bot.config.auto_kl.delay.min, self.bot.config.auto_kl.delay.max)
+            else:
+                self.next_kl = now + random.uniform(self.bot.config.auto_kl.delay_slash.min, self.bot.config.auto_kl.delay_slash.max)
+        else: 
+            self.next_kl = now + delay
+
     async def _auto_kl_loop(self) -> None:
         while self.is_kl:
             now = time.monotonic()
             if now >= self.next_kl and self.kl_channel:
                 try:
                     await self._send_command(CommandType.KL)
-                    self.next_kl = now + random.uniform(self.bot.config.auto_kl.delay_min, self.bot.config.auto_kl.delay_max)
+                    self._set_kl_cooldown()
                 except asyncio.exceptions.CancelledError as exc:
                     raise
                 except Exception as exc:
@@ -132,7 +142,7 @@ class KLSession:
 
         if any(word in content for word in self.bot.config.auto_kl.many_pins):
             await self._send_command(CommandType.ARLP)
-            self.next_kl = time.monotonic() + random.uniform(self.bot.config.auto_kl.delay_min, self.bot.config.auto_kl.delay_max)
+            self._set_kl_cooldown()
             return
 
         if any(word in content for word in self.bot.config.auto_kl.no_kakera):
@@ -146,7 +156,7 @@ class KLSession:
         if content == "`🛑`" and not self.using_text_cmds:
             await asyncio.sleep(2.5)
             await self._send_command(CommandType.KL)
-            self.next_kl = time.monotonic() + random.uniform(self.bot.config.auto_kl.delay_min, self.bot.config.auto_kl.delay_max)
+            self._set_kl_cooldown()
 
     async def on_reaction_add(self, reaction: discord.Reaction, user: discord.User):
         if (not self.is_kl) or (reaction.message.channel.id != self.kl_channel.id): return
@@ -154,7 +164,7 @@ class KLSession:
         if user.id == self.bot.config.mudae_id and str(reaction.emoji) == "🛑":
             await asyncio.sleep(2.5)
             await self._send_command(CommandType.KL)
-            self.next_kl = time.monotonic() + random.uniform(self.bot.config.auto_kl.delay_min, self.bot.config.auto_kl.delay_max)
+            self._set_kl_cooldown()
 
 # manager for KL instances
 class AutoKL(commands.Cog):
@@ -166,17 +176,29 @@ class AutoKL(commands.Cog):
     @commands.Cog.listener()
     async def on_ready(self):
         if not self.initialized_instances: # initialize KLSession instance from config only once
-            if (
-                self.bot.config.auto_kl.auto_start.enabled
-                and self.bot.config.auto_kl.auto_start.channel_id
-                and (not self.kl_task or not self.kl_task.done())
-            ):
-                channel_id = self.bot.config.auto_kl.auto_start.channel_id
-                self.kl_sessions[channel_id] = KLSession(
-                    self.bot,
-                    channel=self.bot.get_channel(channel),
-                    persistent=True
-                )
+            for auto_start_config in self.bot.config.auto_kl.auto_start:
+                if (
+                    auto_start_config.enabled
+                    and auto_start_config.channel_id
+                ):
+                    channel = self.bot.get_channel(auto_start_config.channel_id)
+                    if not auto_start_config.slash_commands:
+                        self.kl_sessions[channel_id] = KLSession(
+                            self.bot,
+                            channel=channel,
+                            persistent=True
+                        )
+                    else:
+                        if not self.bot.mudae_commands: await self.bot.update_cmds(channel)
+                        self.kl_sessions[channel_id] = KLSession(
+                            self.bot,
+                            channel=channel,
+                            persistent=True,
+                            command=self.bot.find_cmd(self.bot.mudae_commands, "kakeraloots", "get"),
+                            arlp=self.bot.find_cmd(self.bot.mudae_commands, "mudapins", "autoreleasepin"),
+                            givescrap=self.bot.find_cmd(self.bot.mudae_commands, "modbalance", "givescrap"),
+                        )
+
             self.initialized_instances = True
         # delegate event to KL instances
         async with asyncio.TaskGroup() as tg:
