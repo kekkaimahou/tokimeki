@@ -1,6 +1,7 @@
 import discord
 from discord.ext import commands
 import asyncio
+import time
 import logging
 from utils.config_helper import AppConfig
 
@@ -21,11 +22,15 @@ class MyBot(commands.Bot):
         self.mudae_commands: list[discord.SlashCommand] = []
         self.config: AppConfig = config
         self.cog_list: list[str] = cog_list
+        self.last_cmd_refresh: float = time.monotonic()
     
     async def on_command(self, ctx: commands.Context):
         logger.debug(f"{ctx.author.name} used ({ctx.command.name}")
     
     async def update_cmds(self, channel: discord.TextChannel):
+        now = time.monotonic()
+        if now > self.last_cmd_refresh + 5: return # only do it once every 5s
+        self.last_cmd_refresh = now
         apps = await channel.application_commands()
         self.slash_commands = [cmd for cmd in apps if isinstance(cmd, discord.SlashCommand)]
         self.mudae_commands = [cmd for cmd in self.slash_commands if cmd.application_id == self.config.mudae_id]
