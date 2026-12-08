@@ -6,30 +6,34 @@ Selfbot - Auto KL
 =============================
 
 Commands:
-start_kl (slash) [channel]
-stop_kl (slash) [channel]
+start_kl (slash) [#channel]
+stop_kl (slash) [#channel]
+restart_kl [#channel]
 stop_all_kl
 list_kl
 
 =============================
 '''
+from __future__ import annotations
 import discord
 from discord.ext import commands
 import asyncio
 import time
 import random
 import typing
+import logging
 from enum import Enum
 from collections.abc import Callable
 
 if typing.TYPE_CHECKING:
     from bot import MyBot
 
+logger = logging.getLogger(__name__)
+
 class CommandType(Enum):
     KL = "KL"
     ARLP = "ARLP"
     GIVESCRAP = "GIVESCRAP"
-    
 
 # the KL instance
 class KLSession:
@@ -55,6 +59,13 @@ class KLSession:
         self.givescrap: str | discord.Interaction | None = givescrap
         self.using_text_cmds: bool = isinstance(command, str)
         
+        logger.debug(
+            "Initializing new KL instance with commands:\n"
+            f"Target: {self.command}\n"
+            f"ARLP: {self.arlp}\n"
+            f"Givescrap: {self.givescrap}"
+        )
+        
         if start:
             self._start_kl()
 
@@ -73,7 +84,7 @@ class KLSession:
     def _set_kl_cooldown(self, delay: float = None):
         now = time.monotonic()
         if delay is None:
-            if using_text_cmds:
+            if self.using_text_cmds:
                 self.next_kl = now + random.uniform(self.bot.config.auto_kl.delay.min, self.bot.config.auto_kl.delay.max)
             else:
                 self.next_kl = now + random.uniform(self.bot.config.auto_kl.delay_slash.min, self.bot.config.auto_kl.delay_slash.max)
@@ -81,6 +92,7 @@ class KLSession:
             self.next_kl = now + delay
 
     async def _auto_kl_loop(self) -> None:
+        logger.debug("Auto KL loop started.")
         while self.is_kl:
             now = time.monotonic()
             if now >= self.next_kl and self.kl_channel:
@@ -89,46 +101,56 @@ class KLSession:
                     self._set_kl_cooldown()
                 except asyncio.exceptions.CancelledError as exc:
                     raise
-                except Exception as exc:
+                except Exception:
                     pass
             await asyncio.sleep(1)
 
     async def _send_command(self, command_type):
-        match command_type:
-            case CommandType.KL:
-                if isinstance(self.command, str):
-                    await self.kl_channel.send(self.command)
-                elif isinstance(self.command, Callable):
-                    await self.command(self.kl_channel, input="12000")
-                else:
-                    return
-            case CommandType.ARLP:
-                if isinstance(self.arlp, str):
-                    await self.kl_channel.send(self.arlp)
-                elif isinstance(self.arlp, Callable):
-                    await self.arlp(self.kl_channel)
-                else:
-                    return
-            case CommandType.GIVESCRAP:
-                if isinstance(self.givescrap, str):
-                    await self.kl_channel.send(self.givescrap + " {self.bot.user.mention} 5000000000")
-                elif isinstance(self.givescrap, Callable):
-                    await self.givescrap(self.kl_channel, input=f"{self.bot.user.mention} 5000000000")
-                else:
-                    return
+        logger.debug(f"{command_type.value} ran at channel ID {self.kl_channel.id}")
+        try:
+            match command_type:
+                case CommandType.KL:
+                    if isinstance(self.command, str):
+                        await self.kl_channel.send(self.command)
+                    elif isinstance(self.command, Callable):
+                        await self.command(self.kl_channel, input="12000")
+                    else:
+                        logger.error("Invalid command type: " + str(type(self.command)))
+                        return
+                case CommandType.ARLP:
+                    if isinstance(self.arlp, str):
+                        await self.kl_channel.send(self.arlp)
+                    elif isinstance(self.arlp, Callable):
+                        await self.arlp(self.kl_channel)
+                    else:
+                        logger.error("Invalid command type: " + str(type(self.arlp)))
+                        return
+                case CommandType.GIVESCRAP:
+                    if isinstance(self.givescrap, str):
+                        await self.kl_channel.send(self.givescrap + " {self.bot.user.mention} 5000000000")
+                    elif isinstance(self.givescrap, Callable):
+                        await self.givescrap(self.kl_channel, input=f"{self.bot.user.mention} 5000000000")
+                    else:
+                        logger.error("Invalid command type:" + str(type(self.givescrap)))
+                        return
+        except discord.errors.InvalidData:
+            pass
 
     async def _send_yes(self):
         await self.kl_channel.send(random.choice(["y", "Y", "Yes", "yes"]))
-   
+    
+    def start(self):
+        self._start_kl()
+    
     def destroy(self):
         self._stop_kl()
 
     async def on_ready(self):
         if (
             self.persistent
-            and self.is_kl
-            and self.kl_task.done()
+            and (not self.kl_task or self.kl_task.done())
         ):
+            logger.debug("Starting KL from ready event.")
             self._start_kl()
 
     async def on_message(self, message: discord.Message):
@@ -183,14 +205,16 @@ class AutoKL(commands.Cog):
                 ):
                     channel = self.bot.get_channel(auto_start_config.channel_id)
                     if not auto_start_config.slash_commands:
-                        self.kl_sessions[channel_id] = KLSession(
+                        self.kl_sessions[channel.id] = KLSession(
                             self.bot,
                             channel=channel,
                             persistent=True
                         )
                     else:
-                        if not self.bot.mudae_commands: await self.bot.update_cmds(channel)
-                        self.kl_sessions[channel_id] = KLSession(
+                        logger.debug(f"Using slash commands. {len(self.bot.mudae_commands)} commands available.")
+                        if not self.bot.mudae_commands:
+                            await self.bot.update_cmds(channel)
+                        self.kl_sessions[channel.id] = KLSession(
                             self.bot,
                             channel=channel,
                             persistent=True,
@@ -226,7 +250,7 @@ class AutoKL(commands.Cog):
     ):
         target: discord.abc.Messageable = channel if channel is not None else ctx.channel
         if target.id in self.kl_sessions:
-            await ctx.reply("Channel instance is already running. Stop it first before starting again.")
+            await ctx.reply("Channel instance is already running. Stop it first before starting again, or restart it.")
             return
 
         if not use_slash:
@@ -245,6 +269,21 @@ class AutoKL(commands.Cog):
                 arlp=self.bot.find_cmd(self.bot.mudae_commands, "mudapins", "autoreleasepin"),
                 givescrap=self.bot.find_cmd(self.bot.mudae_commands, "modbalance", "givescrap"),
             )
+        await ctx.message.add_reaction("✅")
+
+    @commands.command()
+    async def restart_kl(
+        self,
+        ctx: commands.Context,
+        channel: typing.Optional[typing.Union[discord.TextChannel, discord.Thread]] = None,
+    ):
+        target: discord.abc.Messageable = channel if channel is not None else ctx.channel
+        if target.id not in self.kl_sessions:
+            await ctx.reply("Channel instance does not exist.")
+            return
+
+        self.kl_sessions[target.id].start()
+
         await ctx.message.add_reaction("✅")
 
     @commands.command()

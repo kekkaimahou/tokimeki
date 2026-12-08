@@ -22,18 +22,42 @@ class MyBot(commands.Bot):
         self.mudae_commands: list[discord.SlashCommand] = []
         self.config: AppConfig = config
         self.cog_list: list[str] = cog_list
-        self.last_cmd_refresh: float = time.monotonic()
+        self._update_task: asyncio.Task | None = None
+        self._last_update: float = 0.0
+        self._cooldown: float = 60.0
+    
+    async def update_cmds(self, channel: discord.TextChannel):
+        logger.debug("Command update triggered.")
+        
+        # Reuse an existing update if one is running.
+        if self._update_task is not None and not self._update_task.done():
+            return await self._update_task
+
+        # Respect the cooldown.
+        if time.monotonic() - self._last_update < self._cooldown:
+            return
+
+        # Create a single shared task.
+        self._update_task = asyncio.create_task(self._do_update(channel))
+
+        return await self._update_task
+
+    async def _do_update(self, channel: discord.TextChannel):
+        try:
+            await self._actual_update(channel)
+            self._last_update = time.monotonic()
+        finally:
+            self._update_task = None
     
     async def on_command(self, ctx: commands.Context):
         logger.debug(f"{ctx.author.name} used ({ctx.command.name}")
     
-    async def update_cmds(self, channel: discord.TextChannel):
+    async def _actual_update(self, channel: discord.TextChannel):
         now = time.monotonic()
-        if now > self.last_cmd_refresh + 5: return # only do it once every 5s
-        self.last_cmd_refresh = now
         apps = await channel.application_commands()
         self.slash_commands = [cmd for cmd in apps if isinstance(cmd, discord.SlashCommand)]
         self.mudae_commands = [cmd for cmd in self.slash_commands if cmd.application_id == self.config.mudae_id]
+        logger.debug(f"Finished updating commands in #{channel.name}. {self.slash_commands} regular commands and {self.mudae_commands} mudae commands are available")
 
     @staticmethod
     def find_cmd(command_list: list[discord.SlashCommand], *name_chain: list[str]) -> None:
