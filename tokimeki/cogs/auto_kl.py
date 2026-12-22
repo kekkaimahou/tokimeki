@@ -26,7 +26,7 @@ from enum import Enum
 from collections.abc import Callable
 
 if typing.TYPE_CHECKING:
-    from bot import MyBot
+    from tokimeki.bot import MyBot
 
 logger = logging.getLogger(__name__)
 

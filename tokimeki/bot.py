@@ -3,7 +3,7 @@ from discord.ext import commands
 import asyncio
 import time
 import logging
-from utils.config_helper import AppConfig
+from tokimeki.utils.config_helper import AppConfig
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)

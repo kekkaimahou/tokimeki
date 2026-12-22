@@ -30,7 +30,7 @@ from collections.abc import Callable
 import re
 
 if typing.TYPE_CHECKING:
-    from bot import MyBot
+    from tokimeki.bot import MyBot
 
 logger = logging.getLogger(__name__)
 

@@ -11,8 +11,8 @@ import os
 import tomllib
 import argparse
 from pathlib import Path
-from utils.config_helper import setup_config
-from bot import MyBot
+from tokimeki.utils.config_helper import setup_config
+from tokimeki.bot import MyBot
 
 parser = argparse.ArgumentParser(description="Run the discord bot.")
 
@@ -23,8 +23,8 @@ args = parser.parse_args()
 
 current_dir = Path(__file__).parent
 cogs = [
-    "cogs." + x.stem
-    for x in current_dir.glob("cogs/*.py") 
+    "tokimeki.cogs." + x.stem
+    for x in current_dir.glob("tokimeki/cogs/*.py") 
     if x.is_file() and not x.stem.startswith("_")
 ]
 
