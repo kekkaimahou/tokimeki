@@ -53,12 +53,27 @@ class AutoKLConfig:
     auto_start: list[KLAutoStartConfig] = field(default_factory=list)
 
 @dataclass
+class GuildAutoClaimConfig:
+    enabled: bool = False
+    channel_ids: list[int] = field(default_factory=list)
+    target_wishes: bool = False
+    include_characters: list[str] = field(default_factory=list)
+    exclude_characters: list[str] = field(default_factory=list)
+    delay: float = 0.0
+
+@dataclass
+class GuildConfig:
+    guild_id: int = 0
+    auto_claim: GuildAutoClaimConfig = field(default_factory=GuildAutoClaimConfig)
+
+@dataclass
 class AppConfig:
     token: str = ""
     mudae_id: int = 432610292342587392
     app_commands_channel_id: int = 0
     auto_roll: AutoRollConfig = field(default_factory=AutoRollConfig)
     auto_kl: AutoKLConfig = field(default_factory=AutoKLConfig)
+    guilds: list[GuildConfig] = field(default_factory=list)
 
 default_config = OmegaConf.structured(AppConfig)
 

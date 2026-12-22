@@ -75,3 +75,14 @@ slash_commands = false # use slash commands?
 enabled = true
 channel_id = 444444444
 slash_commands = false 
+
+[[guilds]] # guild-specific config
+guild_id = 777777777
+
+[guilds.auto_claim] # guild auto claim config
+enabled = true
+channel_ids = [123, 456, 789]
+target_wishes = true # should we target wishes?
+include_characters = ["Mai Sakurajima", "Yuyuko Saigyouji"]
+exclude_characters = ["Zero Two"]
+delay = 0.0
