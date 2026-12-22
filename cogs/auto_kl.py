@@ -289,7 +289,6 @@ class AutoKL(commands.Cog):
     @commands.command()
     async def stop_kl(self, ctx: commands.Context, channel: typing.Union[discord.TextChannel, discord.Thread] = None):
         target: discord.abc.Messageable = channel if channel is not None else ctx.channel
-
         try:
             self.kl_sessions[target.id].destroy()
             del self.kl_sessions[target.id]
